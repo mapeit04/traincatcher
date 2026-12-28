@@ -1,0 +1,4 @@
+.pio/
+.vscode/
+*.FCBak
+__pycache__/

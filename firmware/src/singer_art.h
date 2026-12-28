@@ -1,0 +1,31 @@
+// Automatisch erzeugt (tools/singer_gen.py) – dünner Sänger mit Mikro, Blick nach links
+#pragma once
+constexpr int SINGER_W = 16, SINGER_H = 26;
+static const char *const SINGER[SINGER_H] = {
+    "......YYYY......",
+    ".....YYYYYY.....",
+    "....YYYYYYYY....",
+    "....SSYYYYYYY...",
+    "...SESSYYYYYy...",
+    "ggSSSSSYYYYYy...",
+    "gg.MSSSYYYYYy...",
+    ".k..SSSYYYYYy...",
+    "..SS.SSYYYYYyy..",
+    "...S.TTTTYYYyy..",
+    "....TTTTTTYYy...",
+    ".....TTTTTYy....",
+    ".....TTTTTy.....",
+    ".....TTTT.......",
+    ".....TTTT.......",
+    ".....JJJJ.......",
+    ".....JJ.JJ......",
+    ".....JJ.JJ......",
+    ".....JJ.JJ......",
+    ".....JJ.JJ......",
+    ".....JJ.JJ......",
+    ".....JJ.JJ......",
+    ".....JJ.JJ......",
+    ".....JJ.JJ......",
+    "...KKKK.KK......",
+    "...KKKK.KKK.....",
+};
