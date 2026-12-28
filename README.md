@@ -9,8 +9,6 @@
   <a href="https://de.linkedin.com/in/marc-adrian-pentia-98a07a389"><img src="https://img.shields.io/badge/linkedin-Marc%20Adrian%20Pentia-0A66C2?style=flat" alt="LinkedIn"></a>
   <a href="https://www.youtube.com/@marcpentia"><img src="https://img.shields.io/badge/youtube-%40marcpentia-FF0000?style=flat&logo=youtube&logoColor=white" alt="YouTube"></a>
   <a href="https://github.com/mapeit04/traincatcher/stargazers"><img src="https://img.shields.io/github/stars/mapeit04/traincatcher?style=flat&label=stars&color=00C9A7" alt="Stars"></a>
-  <img src="https://img.shields.io/badge/ESP32-CYD-00C9A7?style=flat&logo=espressif&logoColor=white" alt="ESP32">
-  <img src="https://img.shields.io/badge/FreeCAD-parametrisch-00C9A7?style=flat&logo=freecad&logoColor=white" alt="FreeCAD">
 </p>
 
 <hr>
