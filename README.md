@@ -32,8 +32,8 @@ rund 15 € (das „Cheap Yellow Display“), eine eigene Firmware und ein
 parametrisches 3D-gedrucktes Gehäuse aus FreeCAD.
 
 Im Original zeigt er den Bahnhof **Gauting** (S6, München ↔ Starnberg/Tutzing).
-Wie du **deine eigene Station** einträgst, steht unter
-[🗺️ Eigene Station](#eigene-station).
+**Deine eigene Station** stellst du ganz ohne Programmieren am Handy ein, und die Firmware
+spielst du direkt im Browser auf. 👉 [Einrichten in 3 Schritten](#einrichten)
 
 ---
 
@@ -42,12 +42,14 @@ Wie du **deine eigene Station** einträgst, steht unter
 | | Funktion | Details |
 |---|---|---|
 | 🕐 | **Live-Abfahrten** | MVG-API wie auf mvg.de, Abfrage alle 30 s, Verspätungen in Rot |
-| ↔️ | **Beide Richtungen** | oben 3 Züge Richtung München (groß), unten 2 Richtung Starnberg / Tutzing |
+| ↔️ | **Beide Richtungen** | oben 3 Züge in die eine Richtung (groß), unten 2 in die Gegenrichtung |
+| 🗺️ | **Jede MVV-Station** | Station, Richtungen und Text im Handy-Portal einstellen, ohne Programmieren |
 | 🚆 | **Zug-Animation** | fährt ein Zug ab, rollt eine S-Bahn in Fahrtrichtung durchs Bild, mit deinem Text auf den Waggons |
 | ⚠️ | **Störungen** | Störungsmeldungen laufen als Laufband in der Fußzeile |
 | 🔍 | **Großansicht** | Tipp auf die Kopfzeile: „Nächster Zug in X min“ |
 | 🌙 | **Nachtmodus** | 22–6 Uhr gedimmt, standardmäßig ohne Animation |
-| 📶 | **Mehrere WLANs** | bis zu 5 WLANs gespeichert, das stärkste gewinnt. Einrichtung per Handy-Portal oder USB |
+| 📶 | **Mehrere WLANs** | bis zu 5 WLANs gespeichert, das stärkste gewinnt. Passwörter bleiben nur im Gerät |
+| 🌐 | **Installation im Browser** | Firmware per Klick aufspielen, keine Software nötig |
 
 <p align="center">
   <img src="docs/images/foto_abfahrten.jpg" alt="Abfahrtsliste beider Richtungen" width="32%">
@@ -85,6 +87,7 @@ Wie du **deine eigene Station** einträgst, steht unter
 | [`firmware/include/config.h`](firmware/include/config.h) | **alle Einstellungen**: Station, Richtungen, Text, Nachtmodus |
 | [`cad/`](cad/) | parametrisches **FreeCAD-Skript** + Modell |
 | [`cad/stl/`](cad/stl/) | **druckfertige STLs** (in Drucklage) |
+| [`docs/flash/`](docs/flash/) | **Browser-Installer** (fertige Firmware + Installationsseite) |
 | [`docs/images/`](docs/images/) | Fotos & Renderings für das README |
 | [`assets/`](assets/) | Logos |
 
@@ -101,7 +104,9 @@ traincatcher/
 │   └── stl/
 │       ├── Traincatcher_Gehaeuse.stl
 │       └── Traincatcher_Front.stl
-├── docs/images/
+├── docs/
+│   ├── flash/                  Browser-Installer (ESP Web Tools + traincatcher.bin)
+│   └── images/
 └── firmware/
     ├── platformio.ini          Board, Display-Pins, Bibliotheken
     ├── include/config.h        alle Einstellungen
@@ -110,40 +115,113 @@ traincatcher/
     │   ├── api.cpp             Abruf + Auswertung der Abfahrten
     │   ├── display.cpp         Abfahrtsanzeige
     │   ├── animation.cpp       Zug-Animation
+    │   ├── settings.cpp        Einstellungen aus dem Portal (NVS)
     │   ├── wifilist.cpp        gespeicherte WLANs
     │   └── *_art.h             Pixel-Art (generiert)
-    └── tools/                  Generatoren für die Pixel-Art
+    └── tools/                  Pixel-Art-Generatoren, make_webflash.sh
 ```
 
 </details>
 
 ---
 
-## 🚀 Loslegen
+<a id="einrichten"></a>
 
-1. [PlatformIO](https://platformio.org/) installieren (z. B. als VS-Code-Erweiterung)
-2. Repo klonen und **deine Station** in [`config.h`](firmware/include/config.h) eintragen ([Anleitung](#eigene-station))
-3. CYD per USB anschließen und flashen:
+## 🚀 Einrichten in 3 Schritten
+
+Du brauchst **keine Programmierkenntnisse**. Es reichen ein Computer mit Chrome oder Edge,
+ein USB-Datenkabel und ein Handy.
+
+| Schritt | Was | Dauer |
+|:---:|---|---|
+| 1 | [Firmware aufspielen](#firmware) (im Browser) | 2 min |
+| 2 | [WLAN & Station einrichten](#wlan-einrichten) (mit dem Handy) | 3 min |
+| 3 | [Gehäuse drucken & zusammenbauen](#druck) | je nach Drucker |
+
+<a id="firmware"></a>
+
+### 1. Firmware aufspielen
+
+#### Variante A: im Browser (empfohlen)
+
+1. **[👉 Installationsseite öffnen](https://mapeit04.github.io/traincatcher/flash/)**, am Computer in **Chrome** oder **Edge**
+2. Das Display per **USB-Datenkabel** anschließen
+3. **Installieren** klicken → Anschluss wählen (meist `USB-Serial CH340`) → **Install**
+4. Nach ca. 1 Minute startet das Display neu und zeigt *„WLAN einrichten“*
+
+> [!TIP]
+> **Kein Anschluss zu sehen?** Manche USB-Kabel können nur laden, dann ein anderes probieren.
+> Unter Windows/macOS fehlt manchmal der [CH340-Treiber](https://www.wch-ic.com/downloads/CH341SER_EXE.html).
+> Unter Linux muss dein Benutzer in der Gruppe `dialout` sein (`sudo usermod -aG dialout $USER`, danach neu anmelden).
+
+#### Variante B: selbst bauen mit PlatformIO
+
+Für alle, die am Code etwas ändern wollen:
+
+1. [VS Code](https://code.visualstudio.com/) + Erweiterung **PlatformIO IDE** installieren
+2. Repo klonen (oder als ZIP herunterladen) und den Ordner **`firmware/`** in VS Code öffnen
+3. Display anschließen und unten in der Statusleiste auf **→ (Upload)** klicken, oder im Terminal:
    ```bash
    cd firmware
-   pio run -t upload
-   pio device monitor        # Log mit 115200 Baud
+   pio run -t upload        # bauen + flashen
+   pio device monitor       # Log mit 115200 Baud
    ```
-4. **WLAN einrichten:** Das Display öffnet das WLAN **„S-Bahn-Gauting“**.
-   Mit dem Handy verbinden und dort dein Heim-WLAN eintragen. Fertig! 🎉
+
+<a id="wlan-einrichten"></a>
+
+### 2. WLAN & Station einrichten
+
+Beim ersten Start (oder wenn kein bekanntes WLAN in Reichweite ist) öffnet der Traincatcher
+ein eigenes **Einrichtungs-WLAN**:
+
+1. Am Handy das WLAN **`Traincatcher-Setup`** wählen (offen, ohne Passwort)
+2. Die Einrichtungsseite öffnet sich von selbst. Falls nicht, im Browser **`192.168.4.1`** aufrufen
+3. **Configure WiFi** tippen → dein WLAN aus der Liste wählen → **Passwort** eingeben
+4. Darunter **Station und Richtungen** eintragen (siehe Tabelle) → **Save**
+5. Das Display verbindet sich, sucht die Station und zeigt nach wenigen Sekunden die Abfahrten. 🎉
+
+| Feld im Portal | Bedeutung | Beispiel |
+|---|---|---|
+| **Station** | Name der Haltestelle, so wie auf mvg.de. Die ID wird automatisch gesucht | `Pasing` |
+| **Anzeigename** | Text oben links. Leer lassen = Name aus der Suche | `Pasing` |
+| **Oberer Block → Überschrift** | Richtung, die groß angezeigt wird (3 Züge) | `Innenstadt` |
+| **Oberer Block → Ziele** | Endhaltestellen in diese Richtung, kommagetrennt. Ein Teilwort reicht | `Ostbahnhof, Erding, Flughafen` |
+| **Oberer Block → Gleis** | Gleis dieser Richtung, `0` = egal | `5` |
+| **Unterer Block → …** | dasselbe für die Gegenrichtung (2 Züge) | `Herrsching, Gilching` / `8` |
+| **Text auf dem Zug** | Botschaft auf den Waggons. Ein `♥` wird zum roten Pixel-Herz | `Gute Fahrt ♥` |
+
+> [!NOTE]
+> **So werden die Züge sortiert:** Enthält das Ziel ein Wort aus *Unterer Block → Ziele*, kommt der Zug nach unten.
+> Enthält es ein Wort aus *Oberer Block → Ziele*, kommt er nach oben. Bei allen anderen entscheidet das Gleis:
+> Gleis vom unteren Block → unten, sonst oben. Es reicht also oft schon, nur die Gleise einzutragen.
+> Die Gleise stehen auf [mvg.de](https://www.mvg.de/) bei den Abfahrten deiner Station.
+
+#### Später etwas ändern
+
+| Aktion | So geht's |
+|---|---|
+| ⚙️ **Station, Richtungen oder Text ändern** | **3 s aufs Display drücken und loslassen** → am Handy mit `Traincatcher-Setup` verbinden → **Setup** → ändern → **Save**. Das WLAN bleibt dabei verbunden |
+| 📶 **Weiteres WLAN hinzufügen** (z. B. zweite Wohnung) | wie oben, dann **Configure WiFi**. Bis zu 5 WLANs werden gespeichert, das stärkste in Reichweite gewinnt |
+| 🔄 **Alles zurücksetzen** | **10 s aufs Display drücken**. WLANs und Einstellungen werden gelöscht, das Gerät startet neu |
+| 🔍 **Ansicht wechseln** | kurz auf die Kopfzeile tippen (Liste ↔ „Nächster Zug in X min“) |
+| 🚆 **Animation testen** | kurz auf den Rest des Displays tippen |
+
+> [!IMPORTANT]
+> **Dein WLAN-Passwort bleibt privat.** Es wird nur im Flash-Speicher (NVS) des ESP32 abgelegt und
+> steht **nie im Code oder im Repo**. Wer das Repo forkt, die Firmware baut oder teilt, verteilt damit keine
+> Zugangsdaten. Vor dem Weitergeben des Geräts: 10 s drücken = alles löschen.
 
 <details>
-<summary><b>WLAN alternativ per USB eintragen</b></summary>
+<summary><b>WLAN ohne Handy per USB eintragen</b></summary>
 
-In den ersten Sekunden nach einem Reset diese Zeile über die serielle Schnittstelle senden
-(SSID und Passwort durch ein **Tab** getrennt):
+In den ersten 2,5 Sekunden nach einem Reset diese Zeile über die serielle Schnittstelle senden
+(z. B. mit `pio device monitor`, SSID und Passwort durch ein **Tab** getrennt):
 
 ```
 WIFI <SSID>	<Passwort>
 ```
 
-Die Zugangsdaten landen nur im Flash (NVS) des ESP32, nie im Code.
-Bis zu 5 WLANs werden gespeichert. **10 s auf das Display drücken** löscht alle.
+Mehrere Zeilen für mehrere WLANs sind möglich.
 
 </details>
 
@@ -151,63 +229,37 @@ Bis zu 5 WLANs werden gespeichert. **10 s auf das Display drücken** löscht all
 
 <a id="eigene-station"></a>
 
-## 🗺️ Eigene Station einrichten
+## 🗺️ Eigene Station & eigenes Netz
 
-Es wohnt ja nicht jeder in Gauting. 😄 Alles, was du für eine andere Station
-brauchst, steht in **einer Datei**: [`firmware/include/config.h`](firmware/include/config.h).
+### Station im MVV (München & Umland)
 
-### Variante A: andere Station im MVV (München & Umland)
-
-**1. Station-ID suchen.** Einfach im Browser öffnen (Name am Ende anpassen):
+Geht komplett **im Portal**, siehe [WLAN & Station einrichten](#wlan-einrichten). Statt des Namens kannst du
+im Feld *Station* auch direkt die `globalId` eintragen (z. B. `de:09162:10`). Die findest du so:
 
 ```
 https://www.mvg.de/api/bgw-pt/v3/locations?query=Pasing&locationTypes=STATION
 ```
 
-In der Antwort steht die `globalId`, z. B. `"globalId": "de:09162:10"` für Pasing.
-
-**2. In `config.h` eintragen:**
-
-```cpp
-#define STATION_GLOBAL_ID "de:09162:10"     // Zeile 20: deine globalId
-#define STATION_NAME      "Pasing"          // Zeile 21: Name in der Kopfzeile
-#define DIR_IN_NAME       "Innenstadt"      // Zeile 22: Überschrift oberer Block
-#define DIR_OUT_NAME      "Herrsching"      // Zeile 23: Überschrift unterer Block
-```
-
-**3. Richtungen festlegen.** Die API sagt nicht direkt, in welche Richtung ein Zug fährt.
-Der Traincatcher entscheidet das über das **Ziel** und notfalls über das **Gleis**:
-
-```cpp
-// Zeile 33: Ziele, die in den UNTEREN Block gehören (klein geschrieben, Teilwort reicht)
-#define OUTBOUND_DESTS    { "herrsching", "gilching", "we\xC3\x9Fling" }
-// Zeile 34: bekannte Ziele für den OBEREN Block (nur fürs Log, Rest landet automatisch oben)
-#define INBOUND_KNOWN     { "m\xC3\xBCnchen", "ostbahnhof", ... }
-// Zeile 37/38: Gleis je Richtung (für unbekannte Ziele)
-#define PLATFORM_IN       3      // Beispielwerte, Gleise am Bahnhof nachschauen
-#define PLATFORM_OUT      4
-```
-
 > [!TIP]
 > Im seriellen Log (`pio device monitor`) erscheint jedes Ziel, das in keiner Liste steht, als
-> `[API] UNBEKANNTES Ziel: '...' (Gleis N)`. So siehst du schnell, was noch fehlt.
-> Umlaute als UTF-8-Escape schreiben: `ä = \xC3\xA4`, `ö = \xC3\xB6`, `ü = \xC3\xBC`, `ß = \xC3\x9F`.
+> `[API] UNBEKANNTES Ziel: '...' (Gleis N)`. So siehst du schnell, was in den Listen noch fehlt.
 
-**4. Feinschliff (optional):**
+### Fortgeschritten: in `config.h`
+
+Ein paar Dinge stellt man im Code ein, in [`firmware/include/config.h`](firmware/include/config.h):
 
 | Was | Wo |
 |---|---|
-| Anzahl Züge oben / unten | `ROWS_IN` / `ROWS_OUT` (Zeile 44/45) |
-| Name des Einrichtungs-WLANs | `WIFI_AP_NAME` (Zeile 50) |
-| Text auf dem Zug | `LOVE_TEXT` (Zeile 12), ein `♥` wird als rotes Pixel-Herz gezeichnet |
-| Nachtmodus & Helligkeit | ab `NIGHT_START_HOUR` (Zeile 65) |
-| **U-Bahn / Tram / Bus statt S-Bahn** | [`src/api.cpp`](firmware/src/api.cpp): `transportTypes=SBAHN` (Zeile 90) z. B. auf `UBAHN`, `TRAM` oder `BUS` ändern und den Filter `if (label[0] != 'S')` (Zeile 153) anpassen oder entfernen |
+| **Standardwerte** beim ersten Start (Station, Richtungen, Text) | `LOVE_TEXT` (Zeile 16) und `DEFAULT_*` (Zeile 23–36) |
+| **U-Bahn / Tram / Bus** statt S-Bahn | `API_TRANSPORT` (Zeile 43): `SBAHN`, `UBAHN`, `TRAM`, `BUS`, `BAHN`, mehrere mit Komma |
+| Anzahl Züge oben / unten | `ROWS_IN` / `ROWS_OUT` (Zeile 50/51) |
+| Name des Einrichtungs-WLANs | `WIFI_AP_NAME` (Zeile 56) |
+| Nachtmodus & Helligkeit | ab `NIGHT_START_HOUR` (Zeile 72) |
 
-### Variante B: anderes Bahnnetz (DB, VVS, VRR, …)
+### Anderes Bahnnetz (DB, VVS, VRR, …)
 
-Hier muss nur **eine Funktion** getauscht werden. Die Anzeige und die Animation
-bleiben gleich, denn sie arbeiten nur mit der Struktur `Departure` aus
-[`src/api.h`](firmware/src/api.h):
+Hier muss nur **eine Funktion** getauscht werden. Anzeige und Animation bleiben gleich, denn sie
+arbeiten nur mit der Struktur `Departure` aus [`src/api.h`](firmware/src/api.h):
 
 ```cpp
 struct Departure {
@@ -228,15 +280,20 @@ So gehst du vor:
 
 1. `API_HOST_URL` in `config.h` auf die Abfahrts-API deines Verkehrsverbunds setzen.
    Sie sollte JSON liefern, z. B. eine EFA- oder HAFAS-basierte Schnittstelle.
-2. In [`src/api.cpp`](firmware/src/api.cpp) in `fetchOnce()` (ab Zeile 76)
-   - die **URL** zusammenbauen (Zeile 89/90),
-   - im **JSON-Filter** die Feldnamen deiner API eintragen (spart RAM),
-   - in der Schleife die Felder deiner API auf `Departure` abbilden.
-3. Störungsmeldungen für das Laufband in `tmp.ticker` schreiben (optional).
+2. In [`src/api.cpp`](firmware/src/api.cpp) in `fetchOnce()` (ab Zeile 116)
+   - die **URL** zusammenbauen (Zeile 133),
+   - im **JSON-Filter** die Feldnamen deiner API eintragen (Zeile 154, spart RAM),
+   - in der Schleife (ab Zeile 182) die Felder deiner API auf `Departure` abbilden.
+   `dep.outbound = classifyOutbound(dest, platform);` kannst du einfach übernehmen.
+3. Die Stationssuche `resolveStation()` anpassen oder im Portal direkt die ID deiner Station eintragen.
+4. Störungsmeldungen fürs Laufband in `tmp.ticker` schreiben (optional).
 
-Alles andere, also Richtungs-Erkennung, Anzeige, Animation und Nachtmodus, funktioniert dann wie gehabt.
+Richtungen, Portal, Anzeige, Animation und Nachtmodus funktionieren dann wie gehabt.
+Ein Pull Request für dein Netz ist herzlich willkommen! 🙌
 
 ---
+
+<a id="druck"></a>
 
 ## 🧊 3D-Druck & CAD
 
@@ -300,6 +357,7 @@ Eigene Figuren? Raster ändern, Skript ausführen, neu flashen.
 - **PlatformIO** mit `espressif32@6.10.0` (Arduino-Core 2.0.17). Bewusst festgelegt, weil TFT_eSPI mit Core 3.x Probleme macht.
 - Bibliotheken: [TFT_eSPI](https://github.com/Bodmer/TFT_eSPI), [XPT2046_Touchscreen](https://github.com/PaulStoffregen/XPT2046_Touchscreen) (GitHub-Version, wegen eigenem SPI-Bus), [ArduinoJson](https://arduinojson.org/), [WiFiManager](https://github.com/tzapu/WiFiManager)
 - Abruf in einem eigenen FreeRTOS-Task auf Core 0, damit die Anzeige auf Core 1 flüssig bleibt
+- Browser-Installer mit [ESP Web Tools](https://esphome.github.io/esp-web-tools/). Nach Code-Änderungen neu erzeugen mit `firmware/tools/make_webflash.sh`
 - **FreeCAD 1.1**, Gehäuse komplett per Python-Skript
 
 ---

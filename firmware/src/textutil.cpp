@@ -83,10 +83,22 @@ static int heartScaleFor(const GFXfont *font) {
   return s < 1 ? 1 : s;
 }
 
+// Vorschub eines ASCII-Strings aus den Font-Metriken.
+// (TFT_eSPI::textWidth() misst bei einem einzelnen Zeichen nur die sichtbare
+//  Breite - ein Leerzeichen hätte damit die Breite 0.)
+static int advanceOf(const GFXfont *font, const char *base) {
+  int w = 0;
+  for (const char *p = base; *p; p++) {
+    uint8_t c = (uint8_t)*p;
+    if (c >= font->first && c <= font->last) w += font->glyph[c - font->first].xAdvance;
+  }
+  return w;
+}
+
 static int glyphWidth(TFT_eSPI &g, const GFXfont *font, const Glyph &gl) {
   if (gl.mark == M_SKIP) return 0;
   if (gl.mark == M_HEART) return pixelHeartW(heartScaleFor(font)) + 2;
-  return g.textWidth(gl.base);
+  return advanceOf(font, gl.base);
 }
 
 int textWidthDE(TFT_eSPI &g, const GFXfont *font, const char *s) {
@@ -117,8 +129,8 @@ int drawTextDE(TFT_eSPI &g, const GFXfont *font, const char *s, int x, int basel
       x += pixelHeartW(sc) + 2;
       continue;
     }
-    int w = g.textWidth(gl.base);
-    g.drawString(gl.base, x, baseline);
+    int w = advanceOf(font, gl.base);
+    if (gl.base[0] != ' ') g.drawString(gl.base, x, baseline);
     if (gl.mark == M_DOTS) {
       // Oberkante des Grundbuchstabens aus den Font-Metriken
       const GFXglyph *gg = &font->glyph[(uint8_t)gl.base[0] - font->first];

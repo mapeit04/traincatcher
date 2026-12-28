@@ -3,29 +3,15 @@
 #include <WiFiClientSecure.h>
 #include <HTTPClient.h>
 #include <ArduinoJson.h>
+#include "settings.h"
 
 static ApiSnapshot      g_shared;        // geteilte Daten (geschützt durch Mutex)
 static SemaphoreHandle_t g_mutex = nullptr;
 static TaskHandle_t      g_task = nullptr;
 
-static const char *const OUT_DESTS[] = OUTBOUND_DESTS;
-static const char *const IN_KNOWN[] = INBOUND_KNOWN;
-
-// Kleinbuchstaben (ASCII + deutsche Umlaute in UTF-8: Ä/Ö/Ü -> ä/ö/ü)
-static void toLowerDE(const char *in, char *out, size_t n) {
-  size_t i = 0;
-  for (; in[i] && i < n - 1; i++) {
-    uint8_t c = in[i];
-    if (i > 0 && (uint8_t)in[i - 1] == 0xC3 && c >= 0x80 && c <= 0x9E) c += 0x20;
-    else c = tolower(c);
-    out[i] = (char)c;
-  }
-  out[i] = 0;
-}
-
-static bool containsAny(const char *lower, const char *const *list, size_t n) {
-  for (size_t i = 0; i < n; i++)
-    if (strstr(lower, list[i])) return true;
+static bool containsAny(const char *lower, const char (*list)[28], uint8_t n) {
+  for (uint8_t i = 0; i < n; i++)
+    if (list[i][0] && strstr(lower, list[i])) return true;
   return false;
 }
 
@@ -41,28 +27,40 @@ static bool firstLog(const char *s) {
   return true;
 }
 
-// Richtung bestimmen: true = stadtauswärts (Starnberg/Tutzing)
+// Richtung bestimmen: true = unterer Block (cfg.dirOut), false = oberer Block (cfg.dirIn)
 static bool classifyOutbound(const char *dest, int platform) {
   char lower[48];
-  toLowerDE(dest, lower, sizeof(lower));
-  bool out = containsAny(lower, OUT_DESTS, sizeof(OUT_DESTS) / sizeof(OUT_DESTS[0]));
-  bool inKnown = containsAny(lower, IN_KNOWN, sizeof(IN_KNOWN) / sizeof(IN_KNOWN[0]));
+  lowerDE(dest, lower, sizeof(lower));
+  bool out = containsAny(lower, cfg.outTok, cfg.nOut);
+  bool inKnown = containsAny(lower, cfg.inTok, cfg.nIn);
   if (out) {
-    if (platform == PLATFORM_IN && firstLog(dest))
-      Serial.printf("[API] Hinweis: '%s' (stadtauswaerts) faehrt von Gleis %d\n", dest, platform);
+    if (cfg.platformIn && platform == cfg.platformIn && firstLog(dest))
+      Serial.printf("[API] Hinweis: '%s' (unten) faehrt von Gleis %d\n", dest, platform);
     return true;
   }
   if (inKnown) {
-    if (platform == PLATFORM_OUT && firstLog(dest))
-      Serial.printf("[API] Hinweis: '%s' (Ri. Muenchen) faehrt von Gleis %d\n", dest, platform);
+    if (cfg.platformOut && platform == cfg.platformOut && firstLog(dest))
+      Serial.printf("[API] Hinweis: '%s' (oben) faehrt von Gleis %d\n", dest, platform);
     return false;
   }
-  // Unbekanntes Ziel: Gleis entscheidet, sonst Richtung München
-  bool res = (platform == PLATFORM_OUT);
+  // Unbekanntes Ziel: Gleis entscheidet, sonst oben
+  bool res = cfg.platformOut && platform == cfg.platformOut;
   if (firstLog(dest))
     Serial.printf("[API] UNBEKANNTES Ziel: '%s' (Gleis %d) -> eingeordnet als %s\n", dest,
-                  platform, res ? "stadtauswaerts" : "Richtung Muenchen");
+                  platform, res ? "unten" : "oben");
   return res;
+}
+
+// Für URLs: alles außer A-Z a-z 0-9 - _ . ~ als %XX
+static String urlEncode(const char *s) {
+  String o;
+  char b[4];
+  for (; *s; s++) {
+    uint8_t c = *s;
+    if (isalnum(c) || c == '-' || c == '_' || c == '.' || c == '~') o += (char)c;
+    else { snprintf(b, sizeof(b), "%%%02X", c); o += b; }
+  }
+  return o;
 }
 
 static void setError(ApiStatus st, const char *txt) {
@@ -72,10 +70,56 @@ static void setError(ApiStatus st, const char *txt) {
   xSemaphoreGive(g_mutex);
 }
 
+// Station über die MVG-Suche finden (Name -> globalId). true bei Erfolg.
+static bool resolveStation() {
+  WiFiClientSecure client;
+  client.setInsecure();
+  client.setTimeout(10);
+  HTTPClient http;
+  String url = String(API_LOCATIONS_URL) + "?query=" + urlEncode(cfg.station) +
+               "&locationTypes=STATION";
+  http.useHTTP10(true);
+  http.setTimeout(10000);
+  http.setUserAgent("Mozilla/5.0 (ESP32 Traincatcher)");
+  if (!http.begin(client, url)) return false;
+  int code = http.GET();
+  if (code != 200) {
+    Serial.printf("[API] Stationssuche: HTTP %d\n", code);
+    http.end();
+    return false;
+  }
+  JsonDocument filter;
+  filter[0]["globalId"] = true;
+  filter[0]["name"] = true;
+  filter[0]["place"] = true;
+  JsonDocument doc;
+  DeserializationError err =
+      deserializeJson(doc, http.getStream(), DeserializationOption::Filter(filter));
+  http.end();
+  if (err || doc.as<JsonArray>().size() == 0) {
+    Serial.printf("[API] Station '%s' nicht gefunden\n", cfg.station);
+    return false;
+  }
+  JsonObject first = doc[0];
+  const char *gid = first["globalId"] | "";
+  const char *name = first["name"] | "";
+  if (!gid[0]) return false;
+  strlcpy(cfg.globalId, gid, sizeof(cfg.globalId));
+  if (!cfg.stationName[0]) strlcpy(cfg.stationName, name, sizeof(cfg.stationName));
+  settingsSave();
+  Serial.printf("[API] Station gefunden: %s, %s -> %s\n", name, (const char *)(first["place"] | ""),
+                gid);
+  return true;
+}
+
 // Ein Abruf. Gibt true bei Erfolg zurück.
 static bool fetchOnce() {
   if (WiFi.status() != WL_CONNECTED) {
     setError(API_NO_WIFI, "Kein WLAN");
+    return false;
+  }
+  if (!cfg.globalId[0] && !resolveStation()) {
+    setError(API_ERROR, "Station nicht gefunden");
     return false;
   }
 
@@ -86,11 +130,11 @@ static bool fetchOnce() {
   client.setTimeout(10);
 
   HTTPClient http;
-  String url = String(API_HOST_URL) + "?globalId=" + STATION_GLOBAL_ID +
-               "&limit=" + API_LIMIT + "&transportTypes=SBAHN";
+  String url = String(API_HOST_URL) + "?globalId=" + cfg.globalId +
+               "&limit=" + API_LIMIT + "&transportTypes=" + API_TRANSPORT;
   http.useHTTP10(true);            // kein Chunked-Encoding -> direkt streamen
   http.setTimeout(10000);
-  http.setUserAgent("Mozilla/5.0 (ESP32 Abfahrtsdisplay)");
+  http.setUserAgent("Mozilla/5.0 (ESP32 Traincatcher)");
   if (!http.begin(client, url)) {
     setError(API_ERROR, "Verbindung fehlgeschlagen");
     return false;
@@ -150,7 +194,6 @@ static bool fetchOnce() {
 
     const char *label = d["label"] | "";
     const char *dest = d["destination"] | "";
-    if (label[0] != 'S') continue;          // nur S-Bahn
     if (tmp.count >= MAX_DEPS) continue;
     int platform = d["platform"] | 0;
 
@@ -181,7 +224,7 @@ static bool fetchOnce() {
 
   int nOut = 0;
   for (int i = 0; i < tmp.count; i++) nOut += tmp.deps[i].outbound;
-  Serial.printf("[API] OK: %u Abfahrten (%d Ri. Muenchen, %d Ri. Starnberg), Heap frei %u "
+  Serial.printf("[API] OK: %u Abfahrten (%d oben, %d unten), Heap frei %u "
                 "(max Block %u)\n",
                 tmp.count, tmp.count - nOut, nOut, ESP.getFreeHeap(), ESP.getMaxAllocHeap());
   for (int i = 0; i < tmp.count; i++) {

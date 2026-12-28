@@ -1,5 +1,5 @@
 // =====================================================================
-//  Traincatcher – S-Bahn-Abfahrtsdisplay Gauting -> München
+//  Traincatcher – S-Bahn-Abfahrtsdisplay für den Nachttisch
 //  ESP32-2432S028 (CYD2USB), TFT_eSPI, MVG-API
 // =====================================================================
 #include <Arduino.h>
@@ -12,6 +12,7 @@
 #include "display.h"
 #include "animation.h"
 #include "wifilist.h"
+#include "settings.h"
 
 static SPIClass touchSpi(VSPI);
 static XPT2046_Touchscreen ts(TOUCH_CS, TOUCH_IRQ);
@@ -35,6 +36,7 @@ static void markAnimated(uint32_t k) {
 }
 
 static bool timeValid(time_t t) { return t > 1700000000; }
+static bool runPortal(bool settingsOnly);
 
 static bool isNight(time_t now) {
   if (!timeValid(now)) return false;
@@ -46,13 +48,24 @@ static bool isNight(time_t now) {
 }
 
 // Animation abspielen, danach Normalansicht komplett neu zeichnen
-// leftToRight = true: Richtung München, false: Richtung Starnberg
+// leftToRight = true: oberer Block (Zug fährt nach rechts), false: unterer Block
 static void playAnimation(const char *caption, bool leftToRight) {
   time_t now = time(nullptr);
   animationRun(displayTft(), caption, isNight(now), leftToRight);
   displayInvalidate();
   displayDrawMain(snap, time(nullptr), view, WiFi.status() == WL_CONNECTED);
   displayFooter(snap, time(nullptr), WiFi.status() == WL_CONNECTED);
+}
+
+// Test-Animation: "Testfahrt nach <Richtung> ♥"
+static void playTest(bool up) {
+  char dir[32];
+  strlcpy(dir, up ? cfg.dirIn : cfg.dirOut, sizeof(dir));
+  char *slash = strchr(dir, '/');          // "Starnberg / Tutzing" -> "Starnberg"
+  if (slash) { *slash = 0; while (slash > dir && slash[-1] == ' ') *--slash = 0; }
+  char cap[64];
+  snprintf(cap, sizeof(cap), "Testfahrt nach %s \xE2\x99\xA5", dir);
+  playAnimation(cap, up);
 }
 
 static void animateDeparture(const Departure &d) {
@@ -100,7 +113,8 @@ static void checkVanished(time_t now) {
 
 // ---------------------------------------------------------------------
 // Touch: Kopfzeile = Ansicht wechseln, Rest = Animations-Test,
-//        lange halten (10 s) = WLAN-Daten löschen
+//        3 s halten + loslassen = Einstellungen (Portal) öffnen,
+//        10 s halten = alles zurücksetzen (WLANs + Einstellungen)
 static void handleTouch() {
   static bool wasDown = false;
   static uint32_t downSince = 0;
@@ -120,14 +134,16 @@ static void handleTouch() {
     }
   }
   if (down) {
-    if (ms - downSince > 3000 && !resetShown) {
-      displayMessage("WLAN zur\xC3\xBC" "cksetzen?", "Weiter gedr\xC3\xBC" "ckt halten ...",
-                     "", "", C_WARN);
+    if (ms - downSince > SETTINGS_HOLD_MS && !resetShown) {
+      displayMessage("Einstellungen", "Jetzt loslassen = Einstellungen",
+                     "Weiter halten (10 s) =", "alles zur\xC3\xBC" "cksetzen", C_NOW);
       resetShown = true;
     }
     if (ms - downSince > WIFI_RESET_HOLD_MS) {
-      displayMessage("WLAN gel\xC3\xB6scht", "Neustart ...", "", "", C_WARN);
+      displayMessage("Zur\xC3\xBC" "ckgesetzt", "WLANs + Einstellungen gel\xC3\xB6scht",
+                     "Neustart ...", "", C_WARN);
       wifiListClear();          // alle gespeicherten WLANs vergessen
+      settingsReset();          // Station, Text usw. auf Standard
       WiFiManager wm;
       wm.resetSettings();
       delay(1500);
@@ -135,8 +151,9 @@ static void handleTouch() {
     }
   } else if (wasDown) {   // losgelassen
     uint32_t held = ms - downSince;
-    if (resetShown) {   // abgebrochen -> normale Anzeige
+    if (resetShown) {   // nach 3-10 s losgelassen -> Einstellungen öffnen
       resetShown = false;
+      runPortal(true);
       displayInvalidate();
     } else if (held < 1500) {
       if (downY < HEADER_H + 10) {
@@ -144,9 +161,8 @@ static void handleTouch() {
         Serial.printf("[TOUCH] Ansicht: %s\n", view == VIEW_LIST ? "Liste" : "Gross");
       } else if (TOUCH_TEST_MODE) {
         static bool testDir = true;   // abwechselnd beide Richtungen
-        Serial.printf("[TOUCH] Test-Animation %s\n", testDir ? "Ri. Muenchen" : "Ri. Starnberg");
-        playAnimation(testDir ? "Testfahrt nach M\xC3\xBCnchen \xE2\x99\xA5"
-                              : "Testfahrt nach Starnberg \xE2\x99\xA5", testDir);
+        Serial.printf("[TOUCH] Test-Animation %s\n", testDir ? "oben" : "unten");
+        playTest(testDir);
         testDir = !testDir;
       }
     }
@@ -179,27 +195,107 @@ static void serialWifiWindow(uint32_t ms) {
   }
 }
 
-// Einrichtungs-Portal (offenes WLAN "S-Bahn-Gauting"). Blockiert max. WIFI_PORTAL_TIMEOUT.
-// Ein dort eingetragenes WLAN wird zur Liste hinzugefügt.
-static bool runPortal() {
+// Einrichtungs-Portal (offenes WLAN WIFI_AP_NAME, Seite 192.168.4.1).
+// settingsOnly = false: WLAN + Einstellungen auf einer Seite (Ersteinrichtung, blockiert
+//                       bis verbunden oder WIFI_PORTAL_TIMEOUT).
+// settingsOnly = true:  WLAN bleibt verbunden, im Portal "Einstellungen" ändern und speichern.
+// Ein eingetragenes WLAN wird zur Liste hinzugefügt.
+static bool runPortal(bool settingsOnly) {
+  char pIn[6], pOut[6];
+  snprintf(pIn, sizeof(pIn), "%d", cfg.platformIn);
+  snprintf(pOut, sizeof(pOut), "%d", cfg.platformOut);
+  WiFiManagerParameter hInfo("<hr><h3>Traincatcher</h3><p>Station und Richtungen f&uuml;r die "
+                             "Anzeige. Ziele kommagetrennt, ein Teilwort reicht "
+                             "(z.&nbsp;B. <i>Starnberg, Tutzing</i>).</p>");
+  WiFiManagerParameter pStation("st", "Station (Name, z.&nbsp;B. Pasing)", cfg.station, 47);
+  WiFiManagerParameter pName("nm", "Anzeigename oben links (leer = automatisch)", cfg.stationName, 31);
+  WiFiManagerParameter hIn("<p><b>Oberer Block</b> (gro&szlig;, 3 Z&uuml;ge)</p>");
+  WiFiManagerParameter pDirIn("di", "&Uuml;berschrift", cfg.dirIn, 31);
+  WiFiManagerParameter pInD("li", "Ziele", cfg.inDests, 199);
+  WiFiManagerParameter pPlIn("pi", "Gleis (0 = egal)", pIn, 4);
+  WiFiManagerParameter hOut("<p><b>Unterer Block</b> (klein, 2 Z&uuml;ge)</p>");
+  WiFiManagerParameter pDirOut("do", "&Uuml;berschrift", cfg.dirOut, 31);
+  WiFiManagerParameter pOutD("lo", "Ziele", cfg.outDests, 199);
+  WiFiManagerParameter pPlOut("po", "Gleis (0 = egal)", pOut, 4);
+  WiFiManagerParameter hTxt("<p><b>Text auf dem Zug</b> (&hearts; wird zum Herz)</p>");
+  WiFiManagerParameter pText("tx", "Text", cfg.text, 99);
+
   WiFiManager wm;
+  for (WiFiManagerParameter *p : {&hInfo, &pStation, &pName, &hIn, &pDirIn, &pInD, &pPlIn, &hOut,
+                                  &pDirOut, &pOutD, &pPlOut, &hTxt, &pText})
+    wm.addParameter(p);
+
+  bool saved = false;
+  wm.setSaveParamsCallback([&]() {
+    String newStation = pStation.getValue();
+    newStation.trim();
+    if (newStation.length() && newStation != cfg.station) {
+      strlcpy(cfg.station, newStation.c_str(), sizeof(cfg.station));
+      // direkt eine globalId eingegeben? Sonst beim nächsten Abruf suchen
+      if (newStation.startsWith("de:")) strlcpy(cfg.globalId, cfg.station, sizeof(cfg.globalId));
+      else cfg.globalId[0] = 0;
+    }
+    strlcpy(cfg.stationName, pName.getValue(), sizeof(cfg.stationName));
+    strlcpy(cfg.dirIn, pDirIn.getValue(), sizeof(cfg.dirIn));
+    strlcpy(cfg.inDests, pInD.getValue(), sizeof(cfg.inDests));
+    strlcpy(cfg.dirOut, pDirOut.getValue(), sizeof(cfg.dirOut));
+    strlcpy(cfg.outDests, pOutD.getValue(), sizeof(cfg.outDests));
+    cfg.platformIn = atoi(pPlIn.getValue());
+    cfg.platformOut = atoi(pPlOut.getValue());
+    strlcpy(cfg.text, pText.getValue(), sizeof(cfg.text));
+    settingsSave();
+    settingsPrint();
+    saved = true;
+  });
+
   wm.setConfigPortalTimeout(WIFI_PORTAL_TIMEOUT);
   wm.setConnectTimeout(20);
-  wm.setTitle("S-Bahn Gauting");
-  wm.setAPCallback([](WiFiManager *) {
+  wm.setTitle("Traincatcher");
+  if (settingsOnly) {
+    std::vector<const char *> menu = {"param", "wifi", "exit"};
+    wm.setMenu(menu);   // Einstellungen auf eigener Seite
+  }
+  wm.setAPCallback([settingsOnly](WiFiManager *) {
     Serial.println("[WIFI] Einrichtungs-Portal aktiv");
-    displayMessage("WLAN einrichten", "Mit dem WLAN verbinden:", "\"" WIFI_AP_NAME "\"",
-                   "dann Netz w\xC3\xA4hlen + Passwort", C_NOW);
+    displayMessage(settingsOnly ? "Einstellungen" : "WLAN einrichten",
+                   "Mit dem Handy verbinden:", "\"" WIFI_AP_NAME "\"",
+                   settingsOnly ? "dann \"Setup\" tippen" : "dann WLAN w\xC3\xA4hlen + Passwort", C_NOW);
   });
-  bool ok = wm.startConfigPortal(WIFI_AP_NAME);
+
+  bool ok;
+  if (!settingsOnly) {
+    ok = wm.startConfigPortal(WIFI_AP_NAME);
+  } else {
+    // nicht blockierend: nach dem Speichern automatisch schließen
+    wm.setConfigPortalBlocking(false);
+    wm.startConfigPortal(WIFI_AP_NAME);
+    ok = false;
+    uint32_t savedAt = 0;
+    for (;;) {
+      if (wm.process()) { ok = true; break; }               // neues WLAN verbunden
+      if (!wm.getConfigPortalActive()) break;                // Timeout oder "Exit"
+      if (saved && !savedAt) savedAt = millis();
+      if (savedAt && millis() - savedAt > 2500) break;       // Antwortseite noch ausliefern
+      delay(5);
+    }
+    wm.stopConfigPortal();
+  }
   if (ok) {
     wifiListAdd(WiFi.SSID().c_str(), WiFi.psk().c_str());
     Serial.printf("[WIFI] verbunden: %s, IP %s\n", WiFi.SSID().c_str(),
                   WiFi.localIP().toString().c_str());
-  } else {
+  } else if (!settingsOnly) {
     Serial.println("[WIFI] Portal-Timeout - versuche weiter bekannte WLANs");
   }
   WiFi.mode(WIFI_STA);
+  if (saved) {
+    if (settingsOnly) displayMessage("Gespeichert", cfg.stationName[0] ? cfg.stationName : cfg.station,
+                                     "", "", C_NOW);
+    memset(&snap, 0, sizeof(snap));   // alte Abfahrten (andere Station) verwerfen
+    apiRequestNow();
+    delay(settingsOnly ? 1200 : 0);
+  }
+  if (settingsOnly && WiFi.status() != WL_CONNECTED) wifiConnectKnown(15000);
   displayInvalidate();
   return ok;
 }
@@ -213,14 +309,16 @@ static void setupWifi() {
     WiFi.setAutoReconnect(true);
     return;
   }
-  runPortal();
+  runPortal(false);
   WiFi.setAutoReconnect(true);
 }
 
 void setup() {
   Serial.begin(115200);
   delay(200);
-  Serial.println("\n=== Abfahrtsdisplay Gauting -> Muenchen ===");
+  Serial.println("\n=== Traincatcher ===");
+  settingsLoad();
+  settingsPrint();
 
   // RGB-LED auf der Rückseite aus (aktiv LOW)
   for (int pin : {PIN_LED_R, PIN_LED_G, PIN_LED_B}) { pinMode(pin, OUTPUT); digitalWrite(pin, HIGH); }
@@ -249,8 +347,8 @@ void setup() {
   displayInvalidate();
 
 #if TEST_ANIMATION_ON_BOOT
-  playAnimation("Testfahrt \xE2\x99\xA5", true);
-  playAnimation("Testfahrt \xE2\x99\xA5", false);
+  playTest(true);
+  playTest(false);
 #endif
 }
 
@@ -262,14 +360,12 @@ void loop() {
 
   handleTouch();
 
-  // Test per USB: "ANIM M" (Ri. München) / "ANIM S" (Ri. Starnberg)
+  // Test per USB: "ANIM M" (oberer Block) / "ANIM S" (unterer Block)
   if (Serial.available()) {
     String cmd = Serial.readStringUntil('\n');
     cmd.trim();
     if (cmd.startsWith("ANIM")) {
-      bool toMunich = !cmd.endsWith("S");
-      playAnimation(toMunich ? "Testfahrt nach M\xC3\xBCnchen \xE2\x99\xA5"
-                             : "Testfahrt nach Starnberg \xE2\x99\xA5", toMunich);
+      playTest(!cmd.endsWith("S"));
     }
   }
 
@@ -325,7 +421,7 @@ void loop() {
       wifiConnectKnown(15000);
     }
     if (WiFi.status() != WL_CONNECTED && millis() - offlineSince > WIFI_PORTAL_AFTER_MS) {
-      runPortal();
+      runPortal(false);
       offlineSince = lastWifiKick = millis();
     }
   }

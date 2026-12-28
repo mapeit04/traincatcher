@@ -2,6 +2,7 @@
 #include "config.h"
 #include "display.h"
 #include "textutil.h"
+#include "settings.h"
 #include <math.h>
 #include "couple_art.h"
 #include "singer_art.h"
@@ -57,7 +58,7 @@ static void splitText(TFT_eSPI &g) {
   static char words[16][40];
   static int ww[16];
   int n = 0;
-  const char *src = LOVE_TEXT;
+  const char *src = cfg.text;
   bool explicitSplit = strchr(src, '|') != nullptr;
 
   if (explicitSplit) {

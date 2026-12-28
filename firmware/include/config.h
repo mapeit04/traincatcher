@@ -1,56 +1,63 @@
 // =====================================================================
 //  config.h – alle Einstellungen an einer Stelle
-//  Abfahrtsdisplay Gauting -> München  (ESP32-2432S028 / CYD2USB)
+//  Traincatcher – S-Bahn-Abfahrtsdisplay  (ESP32-2432S028 / CYD2USB)
 // =====================================================================
 #pragma once
 
-// ---------------------------------------------------------------------
-//  Liebesbotschaft auf dem Zug
-//  Das "♥" wird automatisch als rotes Pixel-Herz gezeichnet.
-//  Die Wörter werden automatisch auf die Waggons verteilt.
-// ---------------------------------------------------------------------
-#define LOVE_TEXT "Ich liebe dich ♥"   // eigenen Text hier eintragen
+// =====================================================================
+//  STANDARDWERTE
+//  Alles in diesem Block lässt sich später OHNE Programmieren im
+//  WLAN-Portal ändern (Display 3 s gedrückt halten, dann loslassen).
+//  Hier stehen nur die Werte, mit denen das Gerät beim ersten Start läuft.
+// =====================================================================
+
+// Text auf dem Zug. Ein "♥" wird als rotes Pixel-Herz gezeichnet,
+// die Wörter werden automatisch auf die Waggons verteilt ('|' = eigener Waggon).
+#define LOVE_TEXT "Ich liebe dich ♥"
 
 // Dauer einer kompletten Durchfahrt (rein + raus) in Millisekunden
 #define ANIM_DURATION_MS 6000
 
-// ---------------------------------------------------------------------
-//  Station / Datenquelle (inoffizielle MVG-API, wie mvg.de)
-// ---------------------------------------------------------------------
-#define STATION_GLOBAL_ID "de:09188:5430"   // Gauting (Bahnhof)
-#define STATION_NAME      "Gauting"
-#define DIR_IN_NAME       "München"              // Block oben (stadteinwärts)
-#define DIR_OUT_NAME      "Starnberg / Tutzing"  // Block unten (stadtauswärts)
-#define API_HOST_URL      "https://www.mvg.de/api/bgw-pt/v3/departures"
-#define API_LIMIT         20                // beide Richtungen zusammen (~10 je Richtung)
+// Station: Name (wird beim ersten Abruf über die MVG-Suche aufgelöst)
+// oder direkt die globalId. DEFAULT_GLOBAL_ID darf leer sein.
+#define DEFAULT_STATION       "Gauting"
+#define DEFAULT_GLOBAL_ID     "de:09188:5430"
+#define DEFAULT_STATION_NAME  "Gauting"            // Kopfzeile ("" = Name aus der Suche)
 
-// Richtung bestimmen (Teilstring, Groß/Klein egal):
-//  - Ziel enthält einen OUTBOUND-Eintrag  -> stadtauswärts (Starnberg/Tutzing)
-//  - sonst                                -> Richtung München
-// Die API liefert keine Fahrtrichtung, aber das Gleis: Gauting Gleis 3 = München,
-// Gleis 4 = Starnberg. Bei Zielen aus keiner der beiden Listen entscheidet das Gleis
-// (und es wird im Serial-Log gemeldet).
-#define OUTBOUND_DESTS    { "starnberg", "tutzing", "feldafing", "possenhofen" }
-#define INBOUND_KNOWN     { "m\xC3\xBCnchen", "grafing", "ebersberg", "zorneding", "pasing", \
-                            "hauptbahnhof", "ostbahnhof", "leuchtenbergring", "kirchseeon", \
-                            "stockdorf", "planegg", "westkreuz", "marienplatz", "karlsplatz" }
-#define PLATFORM_IN       3
-#define PLATFORM_OUT      4
+// Zwei Richtungen: oben (groß, 3 Züge) und unten (klein, 2 Züge).
+// Ein Zug landet UNTEN, wenn sein Ziel ein Wort aus DEFAULT_OUT_DESTS enthält,
+// OBEN, wenn es eins aus DEFAULT_IN_DESTS enthält. Sonst entscheidet das Gleis
+// (Gleis unten -> unten, alles andere -> oben). Gleis 0 = egal.
+#define DEFAULT_DIR_IN_NAME   "München"
+#define DEFAULT_DIR_OUT_NAME  "Starnberg / Tutzing"
+#define DEFAULT_IN_DESTS      "München, Grafing, Ebersberg, Zorneding, Pasing, Hauptbahnhof, Ostbahnhof, Leuchtenbergring, Kirchseeon, Stockdorf, Planegg, Westkreuz, Marienplatz, Karlsplatz"
+#define DEFAULT_OUT_DESTS     "Starnberg, Tutzing, Feldafing, Possenhofen"
+#define DEFAULT_PLATFORM_IN   3
+#define DEFAULT_PLATFORM_OUT  4
+
+// =====================================================================
+//  Datenquelle (inoffizielle MVG-API, wie mvg.de)
+// =====================================================================
+#define API_HOST_URL      "https://www.mvg.de/api/bgw-pt/v3/departures"
+#define API_LOCATIONS_URL "https://www.mvg.de/api/bgw-pt/v3/locations"
+#define API_TRANSPORT     "SBAHN"   // SBAHN, UBAHN, TRAM, BUS, BAHN (mehrere mit Komma)
+#define API_LIMIT         20        // beide Richtungen zusammen (~10 je Richtung)
 
 #define FETCH_INTERVAL_MS 30000UL           // normale Abfrage alle 30 s
 #define RETRY_INTERVAL_MS 15000UL           // nach einem Fehler schneller erneut
 #define DATA_STALE_SEC    600               // Daten älter als 10 min -> Warnung
 
-#define ROWS_IN  3                          // Abfahrten Richtung München (groß)
-#define ROWS_OUT 2                          // Abfahrten Richtung Starnberg (kleiner)
+#define ROWS_IN  3                          // Abfahrten oben (groß)
+#define ROWS_OUT 2                          // Abfahrten unten (kleiner)
 
 // ---------------------------------------------------------------------
 //  WLAN-Einrichtung (WiFiManager Captive Portal)
 // ---------------------------------------------------------------------
-#define WIFI_AP_NAME       "S-Bahn-Gauting" // offenes WLAN zum Einrichten
+#define WIFI_AP_NAME       "Traincatcher-Setup" // offenes WLAN zum Einrichten
 #define WIFI_PORTAL_TIMEOUT 300             // s, so lange bleibt das Portal offen
 #define WIFI_PORTAL_AFTER_MS 120000UL       // ohne WLAN: nach 2 min Portal erneut öffnen
-#define WIFI_RESET_HOLD_MS 10000            // so lange drücken = alle WLANs vergessen
+#define SETTINGS_HOLD_MS   3000             // so lange drücken + loslassen = Einstellungen öffnen
+#define WIFI_RESET_HOLD_MS 10000            // so lange drücken = alles zurücksetzen
 
 // ---------------------------------------------------------------------
 //  Zeit

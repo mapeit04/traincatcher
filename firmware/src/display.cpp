@@ -1,6 +1,7 @@
 #include "display.h"
 #include "textutil.h"
 #include "config.h"
+#include "settings.h"
 
 static TFT_eSPI tft;
 static TFT_eSprite band(&tft);     // 320x48 Streifen für Kopf/Liste (flackerfrei)
@@ -109,7 +110,7 @@ static void drawBadge(TFT_eSPI &g, const char *label, int x, int y, int w, int h
 
 static void drawHeader(TFT_eSPI &g, time_t now) {
   g.fillRect(0, Y(0), SCR_W, HEADER_H, C_HEADER);
-  drawTextDE(g, F_SB12, STATION_NAME, 8, Y(26), C_TEXT);
+  drawTextDE(g, F_SB12, cfg.stationName[0] ? cfg.stationName : cfg.station, 8, Y(26), C_TEXT);
   if (timeValid(now)) {
     char hm[8];
     fmtTime(now, hm, sizeof(hm));
@@ -123,6 +124,7 @@ static void drawSubHeader(TFT_eSPI &g, int y, const char *name, int platform) {
   g.fillRect(0, Y(y), SCR_W, SUB_H, C_SUBHDR);
   drawArrow(g, 8, y + SUB_H / 2, 16, C_SBAHN);
   drawTextDE(g, F_SB9, name, 30, Y(y + 14), C_TEXT);
+  if (platform <= 0) return;   // Gleis egal -> nicht anzeigen
   char gl[12];
   snprintf(gl, sizeof(gl), "Gleis %d", platform);
   int w = textWidthDE(g, F_S9, gl);
@@ -295,15 +297,15 @@ static void drawList(TFT_eSPI &g, const ApiSnapshot &s, time_t now, bool wifiOk)
   const char *l1, *l2;
   uint16_t col;
   if (problemText(s, now, wifiOk, &l1, &l2, &col)) { drawCenterNote(g, l1, l2, col); return; }
-  // Oberer Block: Richtung München (groß)
-  drawSubHeader(g, Y_SUB_IN, DIR_IN_NAME, PLATFORM_IN);
+  // Oberer Block (groß)
+  drawSubHeader(g, Y_SUB_IN, cfg.dirIn, cfg.platformIn);
   const Departure *v[ROWS_IN > ROWS_OUT ? ROWS_IN : ROWS_OUT];
   int n = visibleDeps(s, now, false, v, ROWS_IN);
   if (n == 0) drawTextDE(g, F_S9, "keine Abfahrten", 54, Y(Y_ROWS_IN + 24), C_DIM);
   for (int i = 0; i < n; i++) drawRow(g, *v[i], Y_ROWS_IN + i * ROW_IN_H, now);
 
-  // Unterer Block: Richtung Starnberg / Tutzing (kleiner)
-  drawSubHeader(g, Y_SUB_OUT, DIR_OUT_NAME, PLATFORM_OUT);
+  // Unterer Block (kleiner)
+  drawSubHeader(g, Y_SUB_OUT, cfg.dirOut, cfg.platformOut);
   n = visibleDeps(s, now, true, v, ROWS_OUT);
   if (n == 0) drawTextDE(g, F_S9, "keine Abfahrten", 42, Y(Y_ROWS_OUT + 14), C_DIM);
   for (int i = 0; i < n; i++) drawRowSmall(g, *v[i], Y_ROWS_OUT + i * ROW_OUT_H, now);
@@ -317,12 +319,16 @@ static void drawBig(TFT_eSPI &g, const ApiSnapshot &s, time_t now, bool wifiOk) 
   const Departure *v[2];
   // nächsten nicht ausgefallenen Zug suchen
   const Departure *all[MAX_DEPS];
-  int n = visibleDeps(s, now, false, all, MAX_DEPS), k = 0;   // nur Richtung München
+  int n = visibleDeps(s, now, false, all, MAX_DEPS), k = 0;   // nur oberer Block
   for (int i = 0; i < n && k < 2; i++) if (!all[i]->cancelled) v[k++] = all[i];
-  if (k == 0) { drawCenterNote(g, "Keine Abfahrten", "in Richtung M\xC3\xBCnchen", C_DIM); return; }
+  char sub[48];
+  snprintf(sub, sizeof(sub), "Richtung %s", cfg.dirIn);
+  if (k == 0) { drawCenterNote(g, "Keine Abfahrten", sub, C_DIM); return; }
 
   const Departure &d = *v[0];
-  const char *head = "N\xC3\xA4" "chster Zug Richtung " DIR_IN_NAME;
+  char head[64];
+  snprintf(head, sizeof(head), "N\xC3\xA4" "chster Zug Richtung %s", cfg.dirIn);
+  fitTextDE(g, F_SB9, head, SCR_W - 8);
   int w = textWidthDE(g, F_SB9, head);
   drawTextDE(g, F_SB9, head, (SCR_W - w) / 2, Y(62), C_DIM);
 

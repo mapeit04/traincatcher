@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Traincatcher installieren</title>
+<script type="module" src="https://unpkg.com/esp-web-tools@10.5.2/dist/web/install-button.js?module"></script>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --ink:#1b1f24; --dim:#5b6470; --accent:#00a88c; --line:#dde1e6; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#12151a; --card:#1b2028; --ink:#eef1f4; --dim:#9aa4b0; --accent:#00c9a7; --line:#2a313b; } }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width:720px; margin:0 auto; padding:32px 16px 48px; }
+  h1 { font-size:32px; margin:0 0 4px; }
+  .sub { color:var(--dim); margin:0 0 24px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:20px; margin-bottom:16px; }
+  ol { padding-left:22px; margin:0; } li { margin-bottom:8px; }
+  code { background:var(--line); padding:1px 6px; border-radius:6px; font-size:14px; }
+  .btn { display:flex; justify-content:center; padding:12px 0 4px; }
+  esp-web-install-button button[slot=activate] { font:600 17px system-ui, sans-serif; background:var(--accent); color:#fff; border:0; border-radius:10px; padding:12px 26px; cursor:pointer; }
+  .warn { color:var(--dim); font-size:14px; text-align:center; margin-top:10px; }
+  img { width:100%; border-radius:10px; display:block; }
+  a { color:var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <h1>🚆 Traincatcher installieren</h1>
+  <p class="sub">Firmware direkt aus dem Browser auf das „Cheap Yellow Display“ (ESP32-2432S028R) spielen, ohne Programm-Installation.</p>
+
+  <div class="card">
+    <ol>
+      <li>Diese Seite in <b>Chrome</b> oder <b>Edge</b> am Computer öffnen (Firefox und Safari können kein USB).</li>
+      <li>Das Display per <b>USB-Datenkabel</b> anschließen.</li>
+      <li>Auf <b>Installieren</b> klicken und den Anschluss wählen (meist <code>USB-Serial CH340</code> oder <code>CP210x</code>).</li>
+      <li>Warten, bis „Installation complete“ erscheint (ca. 1 Minute). Das Display startet neu.</li>
+    </ol>
+    <div class="btn">
+      <esp-web-install-button manifest="manifest.json">
+        <button slot="activate">Installieren</button>
+        <span slot="unsupported">Dieser Browser kann leider kein Web-USB. Bitte Chrome oder Edge verwenden.</span>
+        <span slot="not-allowed">Web-USB geht nur über https oder localhost.</span>
+      </esp-web-install-button>
+    </div>
+    <p class="warn">Wird kein Anschluss angezeigt? Unter Windows/macOS ggf. den <a href="https://www.wch-ic.com/downloads/CH341SER_EXE.html">CH340-Treiber</a> installieren und ein anderes Kabel probieren (manche können nur laden).</p>
+  </div>
+
+  <div class="card">
+    <b>Danach einrichten</b>
+    <ol>
+      <li>Das Display zeigt <i>„WLAN einrichten“</i>. Mit dem Handy das WLAN <code>Traincatcher-Setup</code> verbinden.</li>
+      <li>Die Einrichtungsseite öffnet sich von selbst (sonst <code>192.168.4.1</code> im Browser öffnen) → <b>Configure WiFi</b>.</li>
+      <li>Dein WLAN wählen, Passwort eingeben und darunter <b>Station</b>, Richtungen und Text eintragen → <b>Save</b>.</li>
+      <li>Fertig! Später ändern: <b>3 Sekunden aufs Display drücken und loslassen</b>.</li>
+    </ol>
+  </div>
+
+  <p class="sub">Ausführliche Anleitung, Gehäuse zum Drucken und Quellcode: <a href="https://github.com/mapeit04/traincatcher">github.com/mapeit04/traincatcher</a></p>
+</main>
+</body>
+</html>
