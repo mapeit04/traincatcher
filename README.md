@@ -52,9 +52,9 @@ spielst du direkt im Browser auf. 👉 [Einrichten in 3 Schritten](#einrichten)
 <p align="center">
   <img src="docs/images/foto_abfahrten.jpg" alt="Abfahrtsliste beider Richtungen" width="32%">
   <img src="docs/images/foto_naechster_zug.jpg" alt="Großansicht: nächster Zug in 13 min" width="32%">
-  <img src="docs/images/foto_animation.jpg" alt="Zug-Animation mit Sänger" width="32%">
+  <img src="docs/images/foto_animation.jpg" alt="Zug-Animation" width="32%">
 </p>
-<p align="center"><sub>Abfahrtsliste · Großansicht · Zug-Animation (auf der Wiese steht ein Sänger mit … Furzwolke 🎵💨)</sub></p>
+<p align="center"><sub>Abfahrtsliste · Großansicht · Zug-Animation</sub></p>
 
 ---
 
